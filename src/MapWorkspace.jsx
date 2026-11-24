@@ -101,8 +101,8 @@ export default function MapWorkspace() {
   const riskVehicles = (synthetic?.vehicles ?? []).filter((v) => v.risk).sort((a, b) => a.risk.distanceM - b.risk.distanceM || a.id.localeCompare(b.id));
   // Phones have no bottom legend (the panel covers it), so the extra layers' key also sits in the bottom panel header there.
   const legend = overlay && <HStack gap={3} wrap="wrap"><Text type="label" color="secondary">P 지정 구역(상태 없음)</Text><Text type="label">핀 합성 PM</Text><Text type="label" style={{ color: colors.closed }}>핀! 견인 위험(합성)</Text></HStack>;
-  // Penalty cells are drawn red; the key names each line style (see ZoneMap).
-  const cellKey = <HStack gap={4} wrap="wrap"><Text type="label" style={{ color: colors.closed }}>■ 빨간 칸 = 견인 위험 구역</Text><Text type="label">진한 실선 페널티 유지</Text><Text type="label">긴 점선 일부 개방</Text><Text type="label">옅은 짧은 점선 주차존 개방</Text></HStack>;
+  // Penalty cells are drawn red, green once the parking zone opens; the key names each line style (see ZoneMap).
+  const cellKey = <HStack gap={4} wrap="wrap"><Text type="label" style={{ color: colors.closed }}>■ 빨간 칸 = 견인 위험 구역</Text><Text type="label">진한 실선 페널티 유지</Text><Text type="label">긴 점선 일부 개방</Text><Text type="label" style={{ color: colors.open }}>■ 초록 옅은 짧은 점선 주차존 개방</Text></HStack>;
   const syntheticMarkers =(synthetic?.vehicles ?? []).map((v) => ({ id: v.id, point: v.point, alert: Boolean(v.risk), label: v.risk ? `합성 ${v.id} · 견인 위험 · ${v.risk.address}에서 ${v.risk.distanceM}m (실제 기기 아님)` : `합성 ${v.id} · 견인 주소 ${synthetic.riskRadiusM}m 밖 (실제 기기 아님)` }));
   const onBoundsChange = useCallback((next) => setBounds(next), []);
   const select = useCallback((id) => { setSelectedId(id); setFocus(null); setView('zones'); setExpanded(true); }, []);
