@@ -257,7 +257,7 @@ export default function MobileDemo() {
           </HStack></Card>
         </VStack>}
         {!active && <VStack style={{ position: 'absolute', bottom: 'var(--spacing-3)', left: 'var(--spacing-3)', zIndex: 2, pointerEvents: 'none' }}>
-          <Card padding={2} elevation="low"><Text type="supporting">{mode === 'return' ? <><Text as="span" type="inherit" style={{ color: 'var(--color-text-error)' }}>■ 빨간 칸</Text> 견인 위험 구역 · 진할수록 페널티 유지</> : <><Text as="span" type="inherit" style={{ color: 'var(--color-text-error)' }}>● 빨간 원</Text> 견인 다발 지점 · 핀 = 시연 킥보드</>}</Text></Card>
+          <Card padding={2} elevation="low"><Text type="supporting">{mode === 'return' ? <><Text as="span" type="inherit" style={{ color: 'var(--color-text-error)' }}>■ 빨간 칸</Text> 견인 위험 구역 · 진할수록 페널티 유지 · <Text as="span" type="inherit" style={{ color: 'var(--color-text-success)' }}>■ 초록 칸</Text> 주차존 개방</> : <><Text as="span" type="inherit" style={{ color: 'var(--color-text-error)' }}>● 빨간 원</Text> 견인 다발 지점 · 핀 = 시연 킥보드</>}</Text></Card>
         </VStack>}
       </VStack>
       <VStack padding={4} gap={4} isScrollable style={{ flex: 1, minHeight: 0 }} aria-label={mode === 'return' ? '반납 패널' : '미션 패널'}>
