@@ -11,10 +11,13 @@ const names = { open: '주차존 개방', reduced: '일부 개방', closed: '페
 // Web demo area: 강남구 (user request 2026-11-22).
 const pilotCenter = [37.5045, 127.0400];
 
-export default function ZoneMap({ zones, vehicles = [], areas = [], routes = [], designated = [], selectedVehicleId = null, onVehicleSelect, towingAreas, selectedId, onSelect, onBoundsChange, focus, position, bottomFraction = 0, topInset = 0, fitMaxZoom = 17, quietTiles = false }) {
+export default function ZoneMap({ zones, vehicles = [], areas = [], routes = [], designated = [], selectedVehicleId = null, onVehicleSelect, towingAreas, selectedId, onSelect, onBoundsChange, focus, position, bottomFraction = 0, topInset = 0, fitMaxZoom = 17, quietTiles = false, dotsBelowZoom = null }) {
   const element = useRef(null); const map = useRef(null); const layer = useRef(null);
   const towingLayer = useRef(null);
   const [tileError, setTileError] = useState(false);
+  const [zoom, setZoom] = useState(15);
+  // Like PM rental apps, zoomed-out maps show devices as small dots so dense pins don't hide the zones.
+  const dots = dotsBelowZoom !== null && zoom < dotsBelowZoom;
   useEffect(() => {
     const instance = L.map(element.current, { scrollWheelZoom: true, attributionControl: false, zoomControl: false }).setView(pilotCenter, 15);
     map.current = instance;
@@ -28,6 +31,7 @@ export default function ZoneMap({ zones, vehicles = [], areas = [], routes = [],
     towingLayer.current = L.layerGroup().addTo(instance);
     const report = () => { const bounds = instance.getBounds(); onBoundsChange([bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()]); };
     instance.on('moveend', report); report();
+    instance.on('zoomend', () => setZoom(instance.getZoom()));
     const observer = new ResizeObserver(() => instance.invalidateSize()); observer.observe(element.current);
     return () => { observer.disconnect(); instance.remove(); map.current = null; };
   }, [onBoundsChange]);
@@ -47,17 +51,19 @@ export default function ZoneMap({ zones, vehicles = [], areas = [], routes = [],
     for (const route of routes) L.polyline(route, { color: color('--color-accent'), weight: 3, dashArray: '6 6', interactive: false }).addTo(layer.current);
     const sign = (point, options, title, zIndexOffset) => { const s = parkingSign(options);
       return L.marker(point, { icon: L.divIcon({ html: s.svg, className: '', iconSize: [s.width, s.height], iconAnchor: [s.width / 2, s.height], tooltipAnchor: [0, -s.height] }), title, zIndexOffset }).addTo(layer.current); };
+    const renderer = L.canvas({ padding: 0.2 });
     // Designated zones without an operating verdict: a smaller grey P sign with no status badge.
     for (const zone of designated) {
       const label = document.createElement('strong'); label.textContent = `${zone.name} · 서울시 지정 구역 · 운영 상태 없음`;
-      sign(zone.point, { muted: true }, label.textContent, -200).bindTooltip(label);
+      if (dots) L.circleMarker(zone.point, { renderer, radius: 3, color: color('--color-text-secondary'), weight: 1, fillOpacity: 0.8 }).addTo(layer.current).bindTooltip(label);
+      else sign(zone.point, { muted: true }, label.textContent, -200).bindTooltip(label);
     }
     // Area zones can number in the thousands: polygons go on one canvas, and only the selected zone gets a P sign.
     // Penalty cells are towing-risk areas, red while the penalty holds (solid, dark) or is partly lifted (long dashes);
     // when the parking zone opens they turn green (user request) with light short dots. Line style tells status apart without colour.
-    const renderer = L.canvas({ padding: 0.2 });
     const risk = color('--color-error');
     const cellStyle = { closed: { weight: 3, fillOpacity: 0.55 }, reduced: { weight: 3, dashArray: '10 5', fillOpacity: 0.38 }, open: { weight: 2.5, dashArray: '3 5', fillOpacity: 0.22 }, unknown: { weight: 2.5, dashArray: '3 5', fillOpacity: 0.22 } };
+    const marked = new Set();
     for (const zone of zones) {
       const selected = zone.id === selectedId;
       const style = zone.kind === 'penalty' ? { color: zone.status === 'open' ? palette.open : risk, ...cellStyle[zone.status] }
@@ -66,6 +72,11 @@ export default function ZoneMap({ zones, vehicles = [], areas = [], routes = [],
       const text = zone.kind === 'penalty' ? `${zone.name} · ${names[zone.status]} · 2025 견인 ${zone.towingCount}건` : `${zone.name} · ${names[zone.status]} · ${zone.available === null ? `정원 ${zone.capacity}` : `여유 ${zone.available}`}대`;
       const overlays = [shape];
       if (selected || !['area', 'penalty'].includes(zone.kind)) overlays.push(sign(zone.point, { status: zone.status, picked: selected }, text, selected ? 900 : 200));
+      // 50m cells vanish when zoomed out: mark each towing address once with a ring in the cell's colour and line style.
+      if (dots && zone.kind === 'penalty' && !marked.has(zone.address)) {
+        marked.add(zone.address);
+        overlays.push(L.circleMarker(zone.point, { renderer, radius: 11, ...style, weight: 3 }).addTo(layer.current));
+      }
       for (const overlay of overlays) {
         const label = document.createElement('strong'); label.textContent = text;
         overlay.bindTooltip(label); overlay.on('click', () => onSelect(zone.id));
@@ -74,6 +85,13 @@ export default function ZoneMap({ zones, vehicles = [], areas = [], routes = [],
     for (const vehicle of vehicles) {
       const picked = vehicle.id === selectedVehicleId;
       const label = document.createElement('strong'); label.textContent = vehicle.label ?? `${vehicle.cityName} · ${vehicle.provider} ${vehicle.id} · 배터리 ${vehicle.battery}% · 원관측 시각 미제공`;
+      if (dots && !picked) {
+        // Risk dots are larger and ringed, so they differ by size, not colour alone.
+        const dot = L.circleMarker(vehicle.point, { renderer, radius: vehicle.alert ? 6 : 4, color: vehicle.alert ? color('--color-text-primary') : color('--color-background-surface'), weight: vehicle.alert ? 2 : 1.5, fillColor: vehicle.alert ? risk : color('--color-accent'), fillOpacity: 1 }).addTo(layer.current);
+        dot.bindTooltip(label);
+        if (onVehicleSelect) dot.on('click', () => onVehicleSelect(vehicle.id));
+        continue;
+      }
       const pin = pmPin({ alert: vehicle.alert, picked, battery: vehicle.battery });
       const marker = L.marker(vehicle.point, { icon: L.divIcon({ html: pin.svg, className: '', iconSize: [pin.width, pin.height], iconAnchor: [pin.width / 2, pin.height], tooltipAnchor: [0, -pin.height] }), title: label.textContent, zIndexOffset: picked ? 1000 : vehicle.alert ? 500 : 0 }).addTo(layer.current);
       marker.bindTooltip(label);
@@ -84,7 +102,7 @@ export default function ZoneMap({ zones, vehicles = [], areas = [], routes = [],
       L.circleMarker(position.point, { radius: 7, color: color('--color-accent'), fillOpacity: 1, interactive: false }).addTo(layer.current);
     }
     probe.remove();
-  }, [zones, vehicles, areas, routes, designated, selectedVehicleId, onVehicleSelect, selectedId, onSelect, position]);
+  }, [zones, vehicles, areas, routes, designated, selectedVehicleId, onVehicleSelect, selectedId, onSelect, position, dots]);
   useEffect(() => {
     if (!map.current) return;
     towingLayer.current.clearLayers();
